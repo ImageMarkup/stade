@@ -24,7 +24,11 @@ from stade.core.forms import (
     CreateSubmissionForm,
     TeamForm,
 )
-from stade.core.leaderboard import submissions_by_approach, submissions_by_team
+from stade.core.leaderboard import (
+    leaderboard_submissions,
+    submissions_by_approach,
+    submissions_by_team,
+)
 from stade.core.models import Approach, Challenge, Submission, Task, Team, TeamInvitation
 from stade.core.tasks import generate_submission_bundle, score_submission, send_team_invitation
 from stade.core.utils import safe_redirect
@@ -67,9 +71,9 @@ def leaderboard_page(request, challenge):
     }
 
     if group_by == 'team':
-        submission_ids = list(submissions_by_team(active_task.id))
+        submission_ids = submissions_by_team(active_task.id)
     else:
-        submission_ids = list(submissions_by_approach(active_task.id))
+        submission_ids = submissions_by_approach(active_task.id)
 
     submissions = list(
         Submission.objects.filter(id__in=submission_ids)
@@ -116,12 +120,7 @@ def leaderboard_page(request, challenge):
 
 
 def submission_score(request, submission_id):
-    # Only expose scores for submissions which would appear on a leaderboard.
-    submissions = Submission.objects.filter(
-        status=Submission.Status.SUCCEEDED,
-        creator__is_active=True,
-        approach__task__scores_published=True,
-    ).exclude(approach__review_state=Approach.ReviewState.REJECTED)
+    submissions = leaderboard_submissions().filter(approach__task__scores_published=True)
 
     if not request.user.is_staff:
         submissions = submissions.filter(approach__task__hidden=False)
