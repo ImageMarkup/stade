@@ -23,6 +23,7 @@ urlpatterns = [
     path('', TemplateView.as_view(template_name='index.html'), name='index'),
     path('task/<int:task_id>/', views.task_detail, name='task-detail'),
     path('submission/<int:submission_id>/', views.submission_detail, name='submission-detail'),
+    path('submission/<int:submission_id>/score/', views.submission_score, name='submission-score'),
     path('submissions/<int:task_id>/<int:team_id>/', views.submission_list, name='submission-list'),
     path('team-invite/accept/', views.accept_invitation, name='accept-invitation'),
     # wizard

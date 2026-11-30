@@ -127,3 +127,44 @@ def test_leaderboard_invalid_task_falls_back_to_first_task(task_with_submissions
     )
     assert resp.status_code == 200
     assert resp.context['active_task'] == task_with_submissions
+
+
+@pytest.mark.django_db
+def test_submission_score(client, task_factory, submission_factory, user_factory):
+    task = task_factory(scores_published=True, hidden=False)
+    visible_submission = submission_factory(approach__task=task, status=Submission.Status.SUCCEEDED)
+    rejected_approach_submission = submission_factory(
+        approach__task=task,
+        approach__review_state=Approach.ReviewState.REJECTED,
+        status=Submission.Status.SUCCEEDED,
+    )
+    failed_submission = submission_factory(approach__task=task, status=Submission.Status.FAILED)
+    inactive_user_submission = submission_factory(
+        approach__task=task, status=Submission.Status.SUCCEEDED, creator__is_active=False
+    )
+    unpublished_task_submission = submission_factory(
+        approach__task__scores_published=False, status=Submission.Status.SUCCEEDED
+    )
+    hidden_task_submission = submission_factory(
+        approach__task__scores_published=True,
+        approach__task__hidden=True,
+        status=Submission.Status.SUCCEEDED,
+    )
+
+    resp = client.get(f'/submission/{visible_submission.id}/score/')
+    assert resp.status_code == 200
+    assert resp.json() == visible_submission.score
+
+    for submission in [
+        rejected_approach_submission,
+        failed_submission,
+        inactive_user_submission,
+        unpublished_task_submission,
+        hidden_task_submission,
+    ]:
+        assert client.get(f'/submission/{submission.id}/score/').status_code == 404
+
+    # staff can see hidden tasks on the leaderboard, so they can see their scores too
+    client.force_login(user_factory(is_staff=True))
+    assert client.get(f'/submission/{hidden_task_submission.id}/score/').status_code == 200
+    assert client.get(f'/submission/{unpublished_task_submission.id}/score/').status_code == 404

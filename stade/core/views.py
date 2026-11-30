@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.models import User
 from django.db.models import Count, Exists, OuterRef, Prefetch
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import TemplateDoesNotExist, get_template
 from django.urls import reverse
@@ -76,7 +76,6 @@ def leaderboard_page(request, challenge):
         .values(
             'id',
             'overall_score',
-            'score',
             'created',
             'approach__name',
             'approach__team__name',
@@ -89,17 +88,6 @@ def leaderboard_page(request, challenge):
 
     field = S3FileField()
     for submission in submissions:
-        score = submission['score']
-        if score:
-            if isinstance(score, str):
-                submission['score_json'] = score
-            elif isinstance(score, dict):
-                submission['score_json'] = orjson.dumps(score).decode('utf-8')
-            else:
-                submission['score_json'] = '{}'
-        else:
-            submission['score_json'] = '{}'
-
         if submission['approach__manuscript']:
             submission['approach__manuscript_url'] = field.storage.url(
                 submission['approach__manuscript']
@@ -125,6 +113,25 @@ def leaderboard_page(request, challenge):
             'stats': stats,
         },
     )
+
+
+def submission_score(request, submission_id):
+    # Only expose scores for submissions which would appear on a leaderboard.
+    submissions = Submission.objects.filter(
+        status=Submission.Status.SUCCEEDED,
+        creator__is_active=True,
+        approach__task__scores_published=True,
+    ).exclude(approach__review_state=Approach.ReviewState.REJECTED)
+
+    if not request.user.is_staff:
+        submissions = submissions.filter(approach__task__hidden=False)
+
+    score = get_object_or_404(submissions.values_list('score', flat=True), pk=submission_id)
+
+    if isinstance(score, str):
+        return HttpResponse(score, content_type='application/json')
+
+    return HttpResponse(orjson.dumps(score or {}), content_type='application/json')
 
 
 def task_landing(request, challenge, task_id):
