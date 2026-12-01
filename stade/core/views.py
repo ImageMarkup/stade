@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.models import User
 from django.db.models import Count, Exists, OuterRef, Prefetch
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import TemplateDoesNotExist, get_template
 from django.urls import reverse
@@ -24,7 +24,11 @@ from stade.core.forms import (
     CreateSubmissionForm,
     TeamForm,
 )
-from stade.core.leaderboard import submissions_by_approach, submissions_by_team
+from stade.core.leaderboard import (
+    leaderboard_submissions,
+    submissions_by_approach,
+    submissions_by_team,
+)
 from stade.core.models import Approach, Challenge, Submission, Task, Team, TeamInvitation
 from stade.core.tasks import generate_submission_bundle, score_submission, send_team_invitation
 from stade.core.utils import safe_redirect
@@ -67,16 +71,15 @@ def leaderboard_page(request, challenge):
     }
 
     if group_by == 'team':
-        submission_ids = list(submissions_by_team(active_task.id))
+        submission_ids = submissions_by_team(active_task.id)
     else:
-        submission_ids = list(submissions_by_approach(active_task.id))
+        submission_ids = submissions_by_approach(active_task.id)
 
     submissions = list(
         Submission.objects.filter(id__in=submission_ids)
         .values(
             'id',
             'overall_score',
-            'score',
             'created',
             'approach__name',
             'approach__team__name',
@@ -89,17 +92,6 @@ def leaderboard_page(request, challenge):
 
     field = S3FileField()
     for submission in submissions:
-        score = submission['score']
-        if score:
-            if isinstance(score, str):
-                submission['score_json'] = score
-            elif isinstance(score, dict):
-                submission['score_json'] = orjson.dumps(score).decode('utf-8')
-            else:
-                submission['score_json'] = '{}'
-        else:
-            submission['score_json'] = '{}'
-
         if submission['approach__manuscript']:
             submission['approach__manuscript_url'] = field.storage.url(
                 submission['approach__manuscript']
@@ -125,6 +117,20 @@ def leaderboard_page(request, challenge):
             'stats': stats,
         },
     )
+
+
+def submission_score(request, submission_id):
+    submissions = leaderboard_submissions().filter(approach__task__scores_published=True)
+
+    if not request.user.is_staff:
+        submissions = submissions.filter(approach__task__hidden=False)
+
+    score = get_object_or_404(submissions.values_list('score', flat=True), pk=submission_id)
+
+    if isinstance(score, str):
+        return HttpResponse(score, content_type='application/json')
+
+    return HttpResponse(orjson.dumps(score or {}), content_type='application/json')
 
 
 def task_landing(request, challenge, task_id):

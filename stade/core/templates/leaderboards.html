@@ -128,10 +128,11 @@
                   {% endif %}
                 </td>
               </tr>
-              <tr class="bg-gray-50" id="detail-{{ submission.id }}" x-show="expandedSubmission === {{ submission.id }}" data-task-type="{{ active_task.type }}">
+              <tr class="bg-gray-50" id="detail-{{ submission.id }}" x-show="expandedSubmission === {{ submission.id }}" data-task-type="{{ active_task.type }}" data-score-url="{% url 'submission-score' submission.id %}">
                 <td colspan="7" class="p-0">
                   <div class="p-6 bg-gray-100 shadow-inner">
                     {% if active_task.type == 'classification' %}
+                      <div x-show="loadingSubmissions[{{ submission.id }}]" class="text-center text-gray-500 py-4">Loading scores...</div>
                       <div class="flex flex-col xl:flex-row gap-6 p-0">
                         <div class="flex-1 min-w-0">
                           <template x-if="getCategoryMetrics({{ submission.id }}).categories.length > 0">
@@ -234,10 +235,6 @@
                           <div id="roc-{{ submission.id }}" class="flex justify-center m-0 w-125 h-125"></div>
                         </div>
                       </div>
-
-                      <script type="application/json" id="score-data-{{ submission.id }}">
-                        {{ submission.score_json|safe }}
-                      </script>
                     {% endif %}
                   </div>
                 </td>
@@ -262,6 +259,7 @@
       return {
         expandedSubmission: null,
         loadedSubmissions: new Set(),
+        loadingSubmissions: {},
         submissionMetrics: {},
 
         toggleGrouping() {
@@ -287,29 +285,28 @@
 
             if (!this.loadedSubmissions.has(submissionId)) {
               this.loadSubmissionDetails(submissionId);
-              this.loadedSubmissions.add(submissionId);
             }
           }
         },
 
-        loadSubmissionDetails(submissionId) {
-          const scoreElement = document.getElementById(`score-data-${submissionId}`);
-          if (!scoreElement) {
-            return;
-          }
+        async loadSubmissionDetails(submissionId) {
+          const detailRow = document.getElementById(`detail-${submissionId}`);
 
+          this.loadingSubmissions[submissionId] = true;
           try {
-            const scores = JSON.parse(scoreElement.textContent);
-
-            if (scores) {
-              this.processMetricsData(submissionId, scores);
-
-              if (scores.rocs) {
-                this.renderRocCurve(submissionId, scores);
-              }
+            const resp = await fetch(detailRow.dataset.scoreUrl);
+            if (!resp.ok) {
+              throw new Error(`Failed to load scores for submission ${submissionId} (HTTP ${resp.status})`);
             }
-          } catch (e) {
-            console.error('Error parsing score data:', e);
+            const scores = await resp.json();
+
+            this.processMetricsData(submissionId, scores);
+            if (scores.rocs) {
+              this.renderRocCurve(submissionId, scores);
+            }
+            this.loadedSubmissions.add(submissionId);
+          } finally {
+            this.loadingSubmissions[submissionId] = false;
           }
         },
 

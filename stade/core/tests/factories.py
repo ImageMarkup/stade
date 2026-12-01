@@ -56,3 +56,7 @@ class SubmissionFactory(factory.django.DjangoModelFactory):
 
     creator = factory.SubFactory(UserFactory)
     approach = factory.SubFactory(ApproachFactory)
+    overall_score = factory.Faker('pyfloat', min_value=0, max_value=1)
+    score = factory.LazyAttribute(
+        lambda submission: {'aggregate': {'balanced_accuracy': submission.overall_score}}
+    )
