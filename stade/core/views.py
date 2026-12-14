@@ -6,13 +6,12 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.models import User
 from django.db.models import Count, Exists, OuterRef, Prefetch
-from django.http import Http404, HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import TemplateDoesNotExist, get_template
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
-import orjson
 import requests
 from rules.contrib.views import objectgetter, permission_required
 from s3_file_field import S3FileField
@@ -130,7 +129,7 @@ def submission_score(request, submission_id):
     if isinstance(score, str):
         return HttpResponse(score, content_type='application/json')
 
-    return HttpResponse(orjson.dumps(score or {}), content_type='application/json')
+    return JsonResponse(score or {})
 
 
 def task_landing(request, challenge, task_id):
