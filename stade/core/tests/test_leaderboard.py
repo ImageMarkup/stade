@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from stade.core.models import Approach, Submission
@@ -150,10 +152,26 @@ def test_submission_score(client, task_factory, submission_factory, user_factory
         approach__task__hidden=True,
         status=Submission.Status.SUCCEEDED,
     )
+    # Older submissions have scores stored as lists, and some as JSON encoded strings
+    list_score_submission = submission_factory(
+        approach__task=task,
+        status=Submission.Status.SUCCEEDED,
+        score=[{'dataset': 'Average', 'metrics': [{'name': 'dice', 'value': 0.9}]}],
+    )
+    string_score_submission = submission_factory(
+        approach__task=task,
+        status=Submission.Status.SUCCEEDED,
+        score=json.dumps(visible_submission.score),
+    )
 
-    resp = client.get(f'/submission/{visible_submission.id}/score/')
+    for submission in [visible_submission, list_score_submission]:
+        resp = client.get(f'/submission/{submission.id}/score/')
+        assert resp.status_code == 200
+        assert resp.json() == submission.score
+
+    resp = client.get(f'/submission/{string_score_submission.id}/score/')
     assert resp.status_code == 200
-    assert resp.json() == visible_submission.score
+    assert resp.json() == json.loads(string_score_submission.score)
 
     for submission in [
         rejected_approach_submission,

@@ -129,7 +129,7 @@ def submission_score(request, submission_id):
     if isinstance(score, str):
         return HttpResponse(score, content_type='application/json')
 
-    return JsonResponse(score or {})
+    return JsonResponse(score or {}, safe=False)
 
 
 def task_landing(request, challenge, task_id):
