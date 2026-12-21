@@ -26,7 +26,7 @@ class EmailSerializer(serializers.ModelSerializer):
         model = Email
         fields = '__all__'
 
-    email = EmailField()
+    email = EmailField(max_length=Email._meta.get_field('email').max_length)
 
     def validate_email(self, value):
         if Email.objects.filter(email=value).exists():
