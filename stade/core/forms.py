@@ -26,6 +26,10 @@ class CustomSignupForm(SignupForm):
         super().clean_email()
         domain = self.cleaned_data['email'].split('@')[-1]
 
+        # Django accepts IP address literals as domains, but our mail provider refuses them
+        if domain.startswith('['):
+            raise ValidationError('Enter a valid email address.')
+
         try:
             r = requests.get(f'https://open.kickbox.com/v1/disposable/{domain}', timeout=(2, 2))
         except ConnectionError:
