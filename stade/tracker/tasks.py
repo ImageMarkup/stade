@@ -24,6 +24,7 @@ def add_mailchimp_subscriber(email):
         and resp_json['title'] != 'Member Exists'
         and 'looks fake or invalid' not in resp_json['detail']
         and 'signed up to a lot of lists very recently' not in resp_json['detail']
+        and 'Please provide a valid email address' not in resp_json['detail']
     ):
         logger.info(resp.text)
         resp.raise_for_status()
